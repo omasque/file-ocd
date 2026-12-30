@@ -1,0 +1,91 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>File OCD</title>
+<style>
+:root{--ink:#2b2a27;--soft:#6b6962;--line:#ebe8e0;--paper:#fafaf8;--card:#fff;--press:inset 0 1px 3px rgba(60,50,30,.13),inset 0 0 0 1px rgba(60,50,30,.05);--go:#1f6b4a;--goink:#fff;--no:#a03a2a;--mark:#fff3c4}
+@media(prefers-color-scheme:dark){:root{--ink:#eceae4;--soft:#aaa79e;--line:#35332f;--paper:#1c1b19;--card:#232220;--press:inset 0 1px 3px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.05);--go:#7fd0a8;--goink:#10251b;--no:#f0937f;--mark:#4a411c}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 ui-rounded,"SF Pro Rounded",Nunito,Quicksand,"Hiragino Maru Gothic ProN",system-ui,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+header{padding:34px 0 8px}h1{font-size:34px;line-height:1.1;margin:0;font-weight:650;letter-spacing:-.01em}header p{margin:8px 0 0;color:var(--soft);max-width:62ch}
+nav{position:sticky;top:0;background:var(--paper);z-index:2;padding:14px 0 10px;margin-top:14px}nav .wrap{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+nav button{border:0;background:none;box-shadow:none;color:var(--soft);padding:8px 14px}nav button[aria-current=step]{background:var(--card);box-shadow:var(--press);color:var(--ink);font-weight:600}
+nav b{font-weight:600;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit;min-height:42px;border-radius:4px;border:0;padding:8px 16px;background:var(--card);box-shadow:var(--press)}
+button{cursor:pointer}button:hover:not(:disabled){filter:brightness(.97)}button.go{background:var(--go);color:var(--goink);box-shadow:none;font-weight:600}button:disabled{opacity:.45;cursor:default}
+button.plain{background:none;box-shadow:none;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:8px 6px}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+main{padding-top:12px;padding-bottom:70px}h2{font-size:22px;margin:18px 0 4px;font-weight:650}h3{font-size:16px;margin:26px 0 2px;font-weight:650;overflow-wrap:anywhere}
+p{margin:6px 0 14px;max-width:68ch}.soft{color:var(--soft)}.bad{color:var(--no)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}.bar input[type=text],.bar input[type=search]{flex:1 1 280px;min-width:0}
+.lib{background:var(--card);box-shadow:var(--press);border-radius:4px;padding:16px 18px;margin:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center}.lib .path{font-weight:600}
+.lib .bar{margin:0;justify-content:flex-end}
+.path{overflow-wrap:anywhere}
+.row{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:12px 0}.row+.row{border-top:1px solid var(--line)}.row input{min-height:0;width:20px;height:20px;margin:3px 0 0;box-shadow:none;accent-color:var(--go)}
+.old{color:var(--soft);font-size:15px}.new{font-weight:600}.new.dupe{color:var(--no)}.why{font-size:14px;color:var(--soft)}
+.keep{background:var(--mark);border-radius:4px;padding:14px 18px;margin:16px 0;max-width:74ch}.keep label{display:flex;gap:10px;align-items:flex-start;margin-top:8px;cursor:pointer}.keep input{min-height:0;width:20px;height:20px;margin:3px 0 0;flex:none;box-shadow:none;accent-color:var(--go)}
+progress{width:100%;height:12px;accent-color:var(--go)}
+#say{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:11px 18px;border-radius:4px;max-width:min(90vw,70ch);z-index:5}
+footer{color:var(--soft);font-size:14px;padding:0 0 40px}
+@media(max-width:640px){h1{font-size:28px}.lib{grid-template-columns:minmax(0,1fr)}.lib .bar{justify-content:flex-start}}
+</style>
+<header><div class="wrap"><h1>File OCD</h1><p>Gives your films and TV shows proper names and folders. If it isn't sure what a file is, it leaves it alone. Nothing is deleted, and every change can be undone.</p></div></header>
+<nav aria-label="Steps"><div class="wrap"><button data-t="look"><b>1</b> Choose and look</button><button data-t="moves"><b>2</b> Check and rename</button><button data-t="left">Left alone</button><button data-t="history">Undo</button></div></nav>
+<main class="wrap" id="m"></main>
+<footer class="wrap">Free to use, change and share, with no promises and no support. What happens to your files is up to you: keep backups, more than one, of anything you can't replace. <span id="v"></span></footer>
+<div id="say" role="status" hidden></div>
+<script>
+const $=s=>document.querySelector(s),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},put=(p,...k)=>(p.append(...k.filter(Boolean)),p);
+const btn=(x,f,c)=>{const b=el('button',c,x);b.onclick=()=>Promise.resolve(f(b)).catch(e=>say(e.message));return b};
+const store={get k(){try{return sessionStorage.k||''}catch{return ''}},set k(v){try{sessionStorage.k=v}catch{}},get b(){try{return localStorage.backup==='yes'}catch{return false}},set b(v){try{localStorage.backup=v?'yes':'no'}catch{}}};
+let K=store.k,S=null,P=null,plans=[],plan='',tab='look',find='',off=new Set,hide,timer,backed=store.b;
+if(location.hash.length>10){K=store.k=location.hash.slice(1);history.replaceState(null,'',location.pathname)}
+function say(t){const s=$('#say');clearTimeout(hide);s.hidden=!t;s.textContent=t||'';if(t)hide=setTimeout(()=>s.hidden=true,9000)}
+async function api(u,b){let r;try{r=await fetch(u,{method:b?'POST':'GET',headers:{'X-FileOCD-Key':K,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined})}catch{throw Error('File OCD is not answering. Is it still running in the terminal?')}
+ if(r.status===403){K=prompt('Paste the key. It is the part after # in the address shown in the terminal.')||'';store.k=K;if(K)return api(u,b);throw Error('A key is needed. Open the address shown in the terminal.')}const j=await r.json();if(!r.ok)throw Error(j.error[0].toUpperCase()+j.error.slice(1));return j}
+const pretty=p=>{const m=p.match(/^plan-(.*?)(?:-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d)?\.json$/);return m?m[1].replace(/_/g,' ')+(m[2]?`, ${+m[4]} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m[3]-1]} ${m[5]}:${m[6]}`:''):p};
+const picked=()=>P?P.moves.filter(m=>!m.done&&!off.has(m.i)):[],kinds={tv:'TV shows',movie:'Films'},n=(x,a,b)=>`${x.toLocaleString()} ${x===1?a:b||a+'s'}`;
+function show(t){tab=t;find='';say('');scrollTo(0,0);return draw()}
+
+function drawLook(m){
+ put(m,el('h2','','Which folders should it look at?'));put(m,el('p','soft','Looking changes nothing. It writes a list of suggested names for you to check in step 2.'));
+ if(S.missing.length)put(m,el('p','bad',`Not installed yet: ${S.missing.join(', ')}. ${S.missing.some(x=>x!=='tesseract')?'File OCD cannot open video files without ffmpeg.':'Without tesseract, a careful look cannot read titles off the picture.'} The README says how to install ${S.missing.length>1?'them':'it'}.`));
+ const L=S.look,busy=L&&L.running;
+ for(const l of S.libraries){const d=el('div','lib'),a=el('div'),b=el('div','bar');put(a,el('div','path',l.path),el('div','soft',(kinds[l.kind])+(l.part?', only some of its folders':'')+(l.there?'':' (not there right now: is the disk plugged in?)')));
+  if(busy&&L.path===l.path){const p=el('progress');if(L.of){p.max=L.of;p.value=L.done}put(a,p,el('div','soft',L.of?`Looked at ${L.done.toLocaleString()} of ${n(L.of,'file')}. You can close this page, it carries on.`:'Starting. The first files take a moment.'));put(b,btn('Stop',async()=>{await api('/look/stop',{});await load();say('Stopped. Nothing was changed. What it learned is kept, so the next look is quicker.')}))}
+  else{const q=btn('Quick look',()=>look(l.path,'quick'),'go'),c=btn('Careful look',()=>look(l.path,'careful'));q.disabled=c.disabled=busy||!l.there;put(b,q,c,S.fixed?null:btn('Remove',async()=>{if(confirm(`Take ${l.path} off the list? The files stay as they are.`)){await api('/folders/remove',{path:l.path});await load()}},'plain'))}
+  put(d,a,b);
+  if(L&&!busy&&L.path===l.path&&(L.error||L.plan)){const r=el('div');r.style.gridColumn='1/-1';if(L.error)put(r,el('p','bad','The look stopped: '+L.error));else put(r,btn('See what it found',()=>open(L.plan),'go'));put(d,r)}
+  put(m,d)}
+ if(S.libraries.length)put(m,el('p','soft','A quick look goes by names, running times and what is stored inside each file: minutes. A careful look also reads the titles and credits off the picture, so it names more files, at about a minute each.'));
+ if(!S.fixed){put(m,el('h3','',S.libraries.length?'Add another folder':'Add your first folder'));const f=el('form','bar'),i=el('input'),s=el('select');i.type='text';i.required=true;i.placeholder='/media/TV';i.setAttribute('aria-label','Folder, whole path');i.autocomplete='off';i.spellcheck=false;s.setAttribute('aria-label','What it holds');for(const k in kinds)s.append(new Option(kinds[k],k));
+  f.onsubmit=async e=>{e.preventDefault();try{await api('/folders/add',{path:i.value,kind:s.value});await load();say('Added. Now press Quick look.')}catch(x){say(x.message)}};put(f,i,s,el('button',S.libraries.length?'':'go','Add folder'));put(m,f);
+  put(m,el('p','soft','Type the whole path of the folder that holds the shows or films. New to this? Copy a few files into a test folder and try that first.'))}
+}
+async function look(path,how){await api('/look',{path,how});await load()}
+async function open(p){plan=p;off.clear();P=await api('/plan/'+encodeURIComponent(p));await show('moves')}
+
+function list(m,all,head){const sel=el('select');sel.setAttribute('aria-label','Which look');for(const p of plans)sel.append(new Option(pretty(p),p,false,p===plan));sel.onchange=()=>{const t=tab;open(sel.value).then(()=>show(t)).catch(e=>say(e.message))};
+ const f=el('input');f.type='search';f.placeholder='Find a name';f.setAttribute('aria-label','Find a name');f.value=find;const box=el('div');f.oninput=()=>{find=f.value;fill()};put(m,put(el('div','bar'),sel,f),head,box);
+ const fill=()=>{box.replaceChildren();const q=find.toLowerCase(),r=all.filter(x=>!q||(x.src+' '+(x.dst||'')+' '+x.why).toLowerCase().includes(q));let last;if(!r.length)put(box,el('p','soft',q?'Nothing matches that.':tab==='moves'?'Nothing left to rename here.':'It was sure about every file.'));
+  for(const x of r.slice(0,1500)){const g=x.src.includes('/')?x.src.split('/')[0]:'Loose files';if(g!==last){put(box,el('h3','',g));last=g}const d=el(tab==='moves'?'label':'div','row'),b=el('div','path');
+   if(tab==='moves'){const c=el('input');c.type='checkbox';c.checked=!off.has(x.i);c.onchange=()=>{c.checked?off.delete(x.i):off.add(x.i);count()};put(d,c)}else put(d,el('span'));
+   put(b,el('div','old',x.src),x.dst&&el('div','new'+(x.kind==='duplicate'||x.kind==='info'?' dupe':''),x.dst),el('div','why',x.why+(x.maybe?`. Best guess: ${typeof x.maybe==='string'?x.maybe:JSON.stringify(x.maybe)}`:'')));put(d,b);put(box,d)}
+  if(r.length>1500)put(box,el('p','soft',`Showing the first 1,500 of ${r.length.toLocaleString()}. Use Find to see the rest. Ticked ones you can't see are still included.`))};fill()}
+let count=()=>{};
+function none(m){put(m,el('h2','','Nothing to check yet'),el('p','soft','Start with step 1: choose a folder and press Quick look.'),btn('Go to step 1',()=>show('look'),'go'))}
+function drawMoves(m){if(!P)return none(m);const t=P.moves.filter(x=>!x.done),spare=t.filter(x=>x.kind==='duplicate').length;put(m,el('h2','',t.length?`${n(t.length,'suggested change')}`:'All done here'));
+ put(m,el('p','soft',t.length?`In ${P.root}. The old name is on top, the new one under it. Untick anything that looks wrong.${spare?` ${n(spare,'spare copy','spare copies')} would move to the _Duplicates folder.`:''}`:'Every change in this list has been made. If something looks wrong, go to Undo.'));if(!t.length)return list(m,t,null);
+ const go=btn('',async()=>{const p=picked();if(!confirm(`Rename or move ${n(p.length,'file')} now? You can undo it.`))return;go.disabled=true;go.textContent='Working. Leave the disk plugged in.';try{const r=await api('/apply',{plan,pick:p.map(x=>x.i)});P=await api('/plan/'+encodeURIComponent(plan));await draw();say(r.accounted?`${n(r.done,'file')} done, and every file accounted for.${r.refused.length?` ${n(r.refused.length,'file')} skipped: ${r.refused[0]}`:''}`:'Something did not add up, so it was all put back as it was.')}catch(e){count();throw e}},'go');
+ const k=el('div','keep'),l=el('label'),c=el('input');c.type='checkbox';c.checked=backed;c.onchange=()=>{backed=store.b=c.checked;count()};put(k,el('div','','File OCD can undo its own changes, but it is not a backup. Disks fail and accidents happen.'),put(l,c,el('span','','I have a backup of anything here I could not replace.')));
+ count=()=>{const x=picked().length;go.textContent=x?`Rename ${n(x,'ticked file')}`:'Nothing ticked';go.disabled=!x||!backed};
+ const h=el('div');put(h,k,put(el('div','bar'),go,btn('Tick all',()=>{off.clear();draw()}),btn('Untick all',()=>{t.forEach(x=>off.add(x.i));draw()})));count();list(m,t,h)}
+function drawLeft(m){if(!P)return none(m);put(m,el('h2','',`${n(P.left.length,'file')} left alone`),el('p','soft','These were not touched, and this is why. A careful look can often settle more of them.'));list(m,P.left,null)}
+async function drawHistory(m){const h=(await api('/history')).filter(b=>b.n).reverse();put(m,el('h2','','Undo'),el('p','soft','Every change is written down before it happens. Go back to before any of them, and everything after it is put back too.'));if(!h.length)return put(m,el('p','','No changes have been made yet.'));
+ const back=r=>r.map(x=>`${n(x.moves,'file')} put back${x.problems.length?`. Stopped: ${x.problems[0]}`:''}`).join('. ')||'Nothing to undo';
+ for(const b of h){const live=b.state==='done'||b.state==='part',d=el('div','lib');put(d,put(el('div'),el('div','path',b.label),el('div','soft',`${new Date(b.at*1000).toLocaleString()}, ${live?'in place':b.state==='undone'?'undone':b.state==='redone'?'undone, then done again':b.state}`)),live&&btn('Go back to before this',async()=>{if(!confirm('Undo this and everything after it?'))return;const r=await api('/undo',{to:b.id-1});await load();say(back(r))}));put(m,d)}
+ put(m,btn('Redo the last undo',async()=>{const r=await api('/redo',{});await load();say(r.done?`${n(r.done,'file')} done again`:'Nothing to redo')},'plain'))}
+async function draw(){clearTimeout(timer);const m=el('main','wrap');m.id='m';document.querySelectorAll('nav [data-t]').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
+ if(tab==='look')drawLook(m);else if(tab==='moves')drawMoves(m);else if(tab==='left')drawLeft(m);else await drawHistory(m);$('#m').replaceWith(m);
+ if(S.look&&S.look.running)timer=setTimeout(async()=>{try{S=await api('/setup');if(!S.look.running)await load();else if(tab==='look'&&!m.contains(document.activeElement)||tab==='look'&&document.activeElement.tagName!=='INPUT')await draw();else timer=setTimeout(()=>load(),4000)}catch(e){say(e.message)}},2000)}
+async function load(){[S,plans]=await Promise.all([api('/setup'),api('/plans')]);$('#v').textContent='Version '+S.version+'.';if(!plans.includes(plan)){plan=plans[0]||'';off.clear()}P=plan?await api('/plan/'+encodeURIComponent(plan)):null;await draw()}
+document.querySelectorAll('nav [data-t]').forEach(b=>b.onclick=()=>show(b.dataset.t).catch(e=>say(e.message)));load().catch(e=>{$('#m').replaceChildren(el('p','bad',e.message))});
+</script></html>
